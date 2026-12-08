@@ -9,7 +9,7 @@ Busan Blockchain Hackathon 2026 · Track 02 Solana Venture
 
 부산시는 "영수증이 없어도 탑승 시간과 차량번호만 있으면 운행기록을 찾아 처분할 수 있다"고 밝혔습니다. 한국어 번호판을 못 읽고 곧 출국하는 외국인 관광객은 바로 그 두 가지를 모릅니다.
 
-1. **Lock** — 택시에 타면 차량번호(사진 인식 가능)와 목적지를 넣습니다. 부산시 요금 고시로 정상 요금 범위를 계산하고, 그 순간을 Solana에 고정합니다.
+1. **Lock** — 택시에 타면 차량번호와 목적지를 넣습니다. 차량번호는 택시 안 QR 스티커를 스캔하면 자동으로 채워지고(`/qr`에서 스티커 생성), 번호판 사진이나 택시 앱 배차 화면 캡처로도 폰 안에서 읽을 수 있습니다. 부산시 요금 고시로 정상 요금 범위를 계산하고, 그 순간을 Solana에 고정합니다.
 2. **Ride** — GPS 원본은 폰에만 남고, 1분마다 구간 머클 루트(솔트 해시)만 체인에 이어 붙입니다.
 3. **Verdict** — 내릴 때 청구 금액을 넣으면 과다 청구 여부를 판정하고, 시청이 운행기록을 찾을 수 있는 한국어 신고서와 검증 QR을 만듭니다.
 4. **Refund help** — 시청 신고는 기사 처분용이라 환불이 따로 필요합니다. 결제수단(Uber·다른 앱·카드·현금)을 고르면 환불을 요청할 곳을 안내하고, 앱 고객센터나 카드사에 붙여 넣을 영문 환불 요청서(`/refund`)를 만듭니다. 환불을 보장하지는 않습니다.
@@ -56,8 +56,8 @@ solana-test-validator --reset --bpf-program f9cyZ7MFRDGhS3cTag161Y8DJYV1YU4dQb8b
 
 # web
 cd web && npm install
-npx vitest run         # 33 fare / hash / refund unit tests
-npm run dev -- -p 3809 # /ride, /verify, /city, /report, /refund
+npx vitest run         # 37 fare / hash / plate / refund unit tests
+npm run dev -- -p 3809 # /ride, /verify, /city, /report, /refund, /qr
 ```
 
 The web app needs a relayer keypair (pays fees) and a city-authority keypair (records verdicts). Generate your own with `solana-keygen new` — no keys are included in this repository. `web/.env.local`:

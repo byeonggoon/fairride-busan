@@ -9,9 +9,32 @@ function fixDigits(s: string) {
   return s.replace(/[OoDQIl|!ZSsBGbTg]/g, (c) => DIGIT_FIX[c] ?? c);
 }
 
+// 숫자로 잘못 읽힐 수 있는 글자까지 포함한 '숫자 자리'
+const D = "[0-9OoDQIl|!ZSsBGbTg]";
+const LINE_RE = new RegExp(`(?:(${REGIONS.join("|")})\\s*)?(?<![0-9A-Za-z|!])(${D}{2,3})\\s*([바사아자])\\s*(${D}{4})(?![0-9A-Za-z|!])`, "g");
+
+/**
+ * 택시 앱 캡처처럼 글자가 많은 화면용: 줄마다, 앞뒤가 다른 글자와 붙지 않은 번호만 찾는다.
+ * (시각 "12:30", 'TAXI' 같은 글자가 번호에 섞여 들어가지 않게)
+ */
+function parseLines(raw: string): string[] {
+  const out: string[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    for (const m of line.matchAll(LINE_RE)) {
+      const [, region, a, h, b] = m;
+      const s = `${region ? region + " " : ""}${fixDigits(a)}${h} ${fixDigits(b)}`;
+      if (/^\D*\d{2,3}[바사아자] \d{4}$/.test(s) && !out.includes(s)) out.push(s);
+    }
+  }
+  return out;
+}
+
 export function parsePlates(raw: string): string[] {
+  const byLine = parseLines(raw);
+  if (byLine.length) return byLine;
+  // 옛 2단 번호판(위: 부산 32 / 아래: 바 1234)은 줄이 갈리므로 전체를 붙여서 한 번 더 찾는다
   const text = fixDigits(raw.replace(/[\s.\-_·,:'"`~]+/g, ""));
-  const re = new RegExp(`(${REGIONS.join("|")})?(\\d{2,3})([바사아자])(\\d{4})`, "g");
+  const re = new RegExp(`(${REGIONS.join("|")})?(?<!\\d)(\\d{2,3})([바사아자])(\\d{4})(?!\\d)`, "g");
   const out: string[] = [];
   for (const m of text.matchAll(re)) {
     const [, region, a, h, b] = m;

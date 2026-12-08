@@ -13,6 +13,7 @@ import { Check, ChevronDown, External, Lock, X } from "@/components/Icons";
 import { closeRide, checkpoint, demoDriverCosign, explorerTx, fileDispute, getConfig, openRide, riderKey, type ChainConfig } from "@/lib/chain";
 import { downloadJson, saveRide, setPaidVia, won } from "@/lib/store";
 import { PAY_METHODS, type PayMethod } from "@/lib/refund";
+import { parsePlates } from "@/lib/plate";
 
 const PlatePhoto = dynamic(() => import("@/components/PlatePhoto"), { ssr: false });
 const RideMap = dynamic(() => import("@/components/RideMap"), { ssr: false });
@@ -56,6 +57,17 @@ export default function RidePage() {
     getConfig()
       .then((c) => ("error" in c ? setCfgErr(String((c as { error: string }).error)) : setCfg(c)))
       .catch((e) => setCfgErr(String(e)));
+  }, []);
+
+  // 택시 안 QR 스티커(/ride?plate=…)로 열면 차량번호를 채운다. 번호 형식이 아니면 무시.
+  const [fromQr, setFromQr] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("plate");
+    const p = q ? parsePlates(q)[0] : undefined;
+    if (p) {
+      setPlate(p);
+      setFromQr(true);
+    }
   }, []);
 
   const est = useMemo(() => {
@@ -267,7 +279,7 @@ export default function RidePage() {
             <input
               id="plate"
               value={plate}
-              onChange={(e) => setPlate(e.target.value)}
+              onChange={(e) => { setPlate(e.target.value); setFromQr(false); }}
               placeholder="부산 32바 1234"
               name="plate"
               autoComplete="off"
@@ -275,7 +287,8 @@ export default function RidePage() {
               translate="no"
               className="field num mt-1.5 text-lg"
             />
-            <PlatePhoto onPlate={setPlate} />
+            {fromQr && <p role="status" className="mt-1.5 text-sm text-[var(--ok-fg)]">{t.qrFilled}</p>}
+            <PlatePhoto onPlate={(p) => { setPlate(p); setFromQr(false); }} />
           </div>
           <div className="space-y-3">
             <PlacePicker label={t.from} value={pickup} onPick={(p) => pickPlace("from", p)} allowHere />
