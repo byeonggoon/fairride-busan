@@ -1,16 +1,10 @@
 import Link from "next/link";
 import { ChevronLeft } from "./Icons";
 
-// 부산 상징마크 4색을 네 칸으로 나눈 작은 표식(공식 로고를 따라 그린 것은 아님)
-export function BusanMark({ size = 20 }: { size?: number }) {
-  return (
-    <span aria-hidden className="inline-grid shrink-0 grid-cols-2 gap-[2px] overflow-hidden rounded-[5px]" style={{ width: size, height: size }}>
-      <span className="bg-[var(--busan-sky)]" />
-      <span className="bg-[var(--busan-blue)]" />
-      <span className="bg-[var(--busan-violet)]" />
-      <span className="bg-[var(--busan-magenta)]" />
-    </span>
-  );
+// 페어라이드 로고: 부산 상징마크 4색 네 칸 위에 택시(공식 로고를 따라 그린 것은 아님). 원본 public/logo.png
+export function BusanMark({ size = 28 }: { size?: number }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/logo.png" alt="" aria-hidden width={size} height={size} className="shrink-0" style={{ width: size, height: size }} />;
 }
 
 export function Wordmark() {
