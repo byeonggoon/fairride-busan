@@ -1,0 +1,269 @@
+@import "tailwindcss";
+
+/*
+  색 역할
+  - 부산시 상징마크(2023): Original Blue #004098 · Global Light Blue #0086CD · Open Violet #601986 · Dynamic Magenta #E4007F
+    → 주 버튼·링크는 Original Blue, 바가지 경고는 Magenta(대비 위해 어둡게), 브랜드 띠는 4색 그대로
+  - Solana: #9945FF → #14F195 → "체인에 봉인됨" 표시에만 쓴다
+*/
+:root {
+  color-scheme: light dark;
+  --busan-sky: #0086cd;
+  --busan-blue: #004098;
+  --busan-violet: #601986;
+  --busan-magenta: #e4007f;
+  --sol-purple: #9945ff;
+  --sol-green: #14f195;
+
+  --bg: #f3f6fa;
+  --card: #ffffff;
+  --ink: #0d1b2e;
+  --muted: #55657a;
+  --line: #d9e1eb;
+  --chip: #e8eef5;
+  --accent: #004098; /* 채움(버튼) */
+  --accent-fg: #004098; /* 글자(링크) */
+  --on-accent: #ffffff;
+  --ring: #0086cd;
+  --danger: #b8005f; /* Magenta를 흰 글자 대비 4.5:1 이상으로 */
+  --danger-soft: #fde7f1;
+  --danger-fg: #9c0050;
+  --warn: #a14a00;
+  --ok: #0a7a55;
+  --ok-soft: #e3f5ee;
+  --ok-fg: #075c40;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #09121f;
+    --card: #0f1b2d;
+    --ink: #eef3fa;
+    --muted: #9aabc2;
+    --line: #213149;
+    --chip: #17253a;
+    --accent: #2563d4;
+    --accent-fg: #7ab6ff;
+    --danger: #c2006b;
+    --danger-soft: #3a0f24;
+    --danger-fg: #ff8cc4;
+    --warn: #b45309;
+    --ok: #0b7f59;
+    --ok-soft: #0c2a22;
+    --ok-fg: #6ee7b7;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #09121f;
+  --card: #0f1b2d;
+  --ink: #eef3fa;
+  --muted: #9aabc2;
+  --line: #213149;
+  --chip: #17253a;
+  --accent: #2563d4;
+  --accent-fg: #7ab6ff;
+  --danger: #c2006b;
+  --danger-soft: #3a0f24;
+  --danger-fg: #ff8cc4;
+  --warn: #b45309;
+  --ok: #0b7f59;
+  --ok-soft: #0c2a22;
+  --ok-fg: #6ee7b7;
+}
+
+@theme inline {
+  --font-sans: var(--font-atkinson);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-atkinson), "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a,
+button,
+label,
+summary,
+input,
+textarea {
+  touch-action: manipulation;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 부산 상징마크 4색 띠: 그라데이션 대신 칸을 나눠 표지판처럼 */
+.busan-stripe {
+  background: linear-gradient(
+    90deg,
+    var(--busan-sky) 0 25%,
+    var(--busan-blue) 25% 50%,
+    var(--busan-violet) 50% 75%,
+    var(--busan-magenta) 75% 100%
+  );
+}
+.sol-gradient {
+  background: linear-gradient(90deg, var(--sol-purple), var(--sol-green));
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    min-height: 48px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 14px;
+    padding: 0 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition:
+      transform 160ms var(--ease-out),
+      background-color 150ms ease,
+      opacity 150ms ease;
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+  .btn-lg {
+    min-height: 56px;
+    font-size: 1.125rem;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .btn-dark {
+    background: var(--ink);
+    color: var(--bg);
+  }
+  .btn-danger {
+    background: var(--danger);
+    color: #fff;
+  }
+  .btn-ghost {
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--accent) 88%, #000);
+    }
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--chip);
+    }
+  }
+
+  .field {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    padding: 0.75rem;
+    font-size: 1rem;
+    transition: border-color 150ms ease;
+  }
+  .field::placeholder {
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
+  }
+  .field:focus {
+    border-color: var(--ring);
+    outline: none;
+  }
+
+  .panel {
+    border-radius: 16px;
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .alert {
+    border-radius: 12px;
+    background: var(--danger-soft);
+    color: var(--danger-fg);
+    padding: 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  /* 판정·결과처럼 한 번 나타나는 블록 */
+  .reveal {
+    transition:
+      opacity 260ms var(--ease-out),
+      transform 260ms var(--ease-out);
+  }
+  /* 드롭다운: 트리거 아래에서 펼쳐짐 */
+  .pop {
+    transform-origin: top center;
+    transition:
+      opacity 180ms var(--ease-out),
+      transform 180ms var(--ease-out);
+  }
+}
+
+@starting-style {
+  .reveal {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .pop {
+    opacity: 0;
+    transform: scale(0.98) translateY(-4px);
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.field:focus-visible {
+  outline: none;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .chev {
+  transform: rotate(180deg);
+}
+.chev {
+  transition: transform 180ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn:active:not(:disabled) {
+    transform: none;
+  }
+  .reveal,
+  .pop {
+    transition: opacity 150ms ease;
+    transform: none !important;
+  }
+  .chev {
+    transition: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}

@@ -1,0 +1,444 @@
+"use client";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { estimateFare, haversineM, judge, type TrackPoint, type Verdict } from "@/lib/fare";
+import { busanFare } from "@/lib/busan";
+import { chunkRoot, commitHash, newSalt, packageHash, type EvidencePackage, type RideStart } from "@/lib/evidence";
+import { placeById, demoTrack, type Place } from "@/lib/places";
+import PlacePicker from "@/components/PlacePicker";
+import { SolanaSeal, Wordmark } from "@/components/Brand";
+import { LangToggle, sigText, useLang, type Dict } from "@/lib/i18n";
+import { Check, ChevronDown, External, Lock, X } from "@/components/Icons";
+import { closeRide, checkpoint, demoDriverCosign, explorerTx, fileDispute, getConfig, openRide, riderKey, type ChainConfig } from "@/lib/chain";
+import { downloadJson, saveRide, won } from "@/lib/store";
+
+const PlatePhoto = dynamic(() => import("@/components/PlatePhoto"), { ssr: false });
+const RideMap = dynamic(() => import("@/components/RideMap"), { ssr: false });
+
+type Phase = "setup" | "riding" | "arrive" | "result";
+const CHUNK = 12; // 5초 × 12 = 1분마다 체크포인트
+const ROAD_FACTOR = 1.3; // 직선거리 → 도로거리 대략 보정
+
+export default function RidePage() {
+  const { lang, t } = useLang();
+  const [cfg, setCfg] = useState<ChainConfig | null>(null);
+  const [cfgErr, setCfgErr] = useState("");
+  const [phase, setPhase] = useState<Phase>("setup");
+  const [plate, setPlate] = useState("");
+  const [pickup, setPickup] = useState<Place>(placeById("haeundae"));
+  const [dest, setDest] = useState<Place>(placeById("gwangalli"));
+  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+
+  const [track, setTrack] = useState<TrackPoint[]>([]);
+  const [sigs, setSigs] = useState<{ label: string; sig: string }[]>([]);
+  const [rideAddr, setRideAddr] = useState("");
+  const [charged, setCharged] = useState("");
+  const [memo, setMemo] = useState("");
+  const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [fair, setFair] = useState<{ min: number; max: number } | null>(null);
+  const [cosign, setCosign] = useState<{ fairRides: number } | null>(null);
+  const [filed, setFiled] = useState(false);
+
+  // 주행 중 상태는 ref로 들고 간다(타이머·GPS 콜백에서 최신값 필요).
+  const saltRef = useRef("");
+  const startRef = useRef<RideStart | null>(null);
+  const rideIdRef = useRef<bigint>(BigInt(0));
+  const bufRef = useRef<TrackPoint[]>([]);
+  const chunksRef = useRef<TrackPoint[][]>([]);
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const stopRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    getConfig()
+      .then((c) => ("error" in c ? setCfgErr(String((c as { error: string }).error)) : setCfg(c)))
+      .catch((e) => setCfgErr(String(e)));
+  }, []);
+
+  const est = useMemo(() => {
+    const d = haversineM(pickup, dest) * ROAD_FACTOR;
+    const dur = d / (22 / 3.6);
+    return { d, dur, ...estimateFare(d, dur, Date.now()) };
+  }, [pickup, dest]);
+
+  const live = useMemo(() => (track.length > 1 ? busanFare(track) : null), [track]);
+  const tx = (s: string) => (cfg ? explorerTx(s, cfg.cluster, cfg.rpc) : "#");
+
+  // 데모 재생 경로는 해운대→광안리 하나뿐이라, 다른 곳을 고르면 실제 GPS로 바꾼다.
+  function pickPlace(which: "from" | "to", p: Place) {
+    if (which === "from") setPickup(p);
+    else setDest(p);
+    if (p.id !== (which === "from" ? "haeundae" : "gwangalli")) setMode("live");
+  }
+
+  function pickMode(m: "demo" | "live") {
+    setMode(m);
+    if (m === "demo") {
+      setPickup(placeById("haeundae"));
+      setDest(placeById("gwangalli"));
+    }
+  }
+
+  function addSig(label: string, sig: string) {
+    setSigs((xs) => [...xs, { label, sig }]);
+  }
+
+  function pushPoint(p: TrackPoint) {
+    setTrack((t) => [...t, p]);
+    bufRef.current.push(p);
+    if (bufRef.current.length >= CHUNK) {
+      const chunk = bufRef.current;
+      bufRef.current = [];
+      chunksRef.current.push(chunk);
+      const n = chunksRef.current.length;
+      // 체인 순서가 바뀌면 검증이 깨지므로 반드시 순서대로 보낸다.
+      queueRef.current = queueRef.current.then(() =>
+        checkpoint(rideAddrRef.current, chunkRoot(saltRef.current, chunk))
+          .then((s) => addSig(`Checkpoint ${n}`, s))
+          .catch((e) => setErr(String(e))),
+      );
+    }
+  }
+  const rideAddrRef = useRef("");
+
+  async function start() {
+    setErr("");
+    if (!plate.trim()) return setErr(t.errPlate);
+    if (haversineM(pickup, dest) < 50) return setErr(t.errSame);
+    setBusy(t.busyOpen);
+    try {
+      const salt = newSalt();
+      const t0 = Date.now();
+      const s: RideStart = {
+        plate: plate.trim(),
+        pickup: { lat: pickup.lat, lng: pickup.lng },
+        dropoff: { lat: dest.lat, lng: dest.lng, label: dest.en },
+        startedAt: t0,
+        estMin: est.min,
+        estMax: est.max,
+      };
+      saltRef.current = salt;
+      startRef.current = s;
+      rideIdRef.current = BigInt(t0);
+      const r = await openRide(rideIdRef.current, commitHash(salt, s), est.min, est.max);
+      rideAddrRef.current = r.ride;
+      setRideAddr(r.ride);
+      addSig("Ride locked", r.sig);
+      setPhase("riding");
+      if (mode === "demo") runDemo(t0);
+      else runLive();
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function runDemo(t0: number) {
+    const pts = demoTrack(t0);
+    let i = 0;
+    const id = setInterval(() => {
+      if (i >= pts.length) {
+        clearInterval(id);
+        setPhase("arrive");
+        return;
+      }
+      pushPoint(pts[i++]);
+    }, 220);
+    stopRef.current = () => clearInterval(id);
+  }
+
+  function runLive() {
+    let lastT = 0;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (pos.timestamp - lastT < 5000 || pos.coords.accuracy > 60) return;
+        lastT = pos.timestamp;
+        pushPoint({ lat: pos.coords.latitude, lng: pos.coords.longitude, t: pos.timestamp });
+      },
+      (e) => setErr(`GPS: ${e.message}`),
+      { enableHighAccuracy: true },
+    );
+    stopRef.current = () => navigator.geolocation.clearWatch(id);
+  }
+
+  function arrive() {
+    stopRef.current();
+    setPhase("arrive");
+  }
+
+  async function finish() {
+    setErr("");
+    const amount = Number(charged.replace(/[^0-9]/g, ""));
+    if (!amount) return setErr(t.errAmount);
+    setBusy(t.busyClose);
+    try {
+      await queueRef.current;
+      const last = bufRef.current;
+      bufRef.current = [];
+      chunksRef.current.push(last);
+      const f = busanFare(track);
+      setFair({ min: f.min, max: f.max });
+      const s = await closeRide(rideAddrRef.current, chunkRoot(saltRef.current, last), amount, f.min, f.max);
+      addSig("Ride closed", s);
+      const v = judge(amount, f.max);
+      setVerdict(v);
+      const pkg = buildPkg(amount, f.min, f.max);
+      saveRide({ pkg, verdict: v, sigs: [...sigs, { label: "Ride closed", sig: s }] });
+      setPhase("result");
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function buildPkg(amount: number, fairMin: number, fairMax: number): EvidencePackage {
+    return {
+      version: 1,
+      salt: saltRef.current,
+      start: startRef.current!,
+      chunks: chunksRef.current,
+      charged: amount,
+      fairMin,
+      fairMax,
+      ride: rideAddrRef.current,
+      rider: riderKey().publicKey.toBase58(),
+      rideId: rideIdRef.current.toString(),
+      memo: memo.trim() || undefined,
+      mode,
+    };
+  }
+
+  async function file() {
+    setErr("");
+    setBusy(t.busyFile);
+    try {
+      const pkg = buildPkg(Number(charged.replace(/[^0-9]/g, "")), fair!.min, fair!.max);
+      const s = await fileDispute(pkg.ride, packageHash(pkg));
+      addSig("Complaint evidence sealed", s);
+      saveRide({ pkg, verdict: verdict!, disputed: true, sigs: [...sigs, { label: "Evidence sealed", sig: s }] });
+      setFiled(true);
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function driverSign() {
+    setErr("");
+    setBusy(t.busyCosign);
+    try {
+      const r = await demoDriverCosign(rideAddrRef.current);
+      addSig("Driver co-signed", r.sig);
+      setCosign({ fairRides: r.fairRides });
+    } catch (e) {
+      setErr(String(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const chargedNum = Number(charged.replace(/[^0-9]/g, ""));
+  const proofCount = sigs.filter((s) => s.label.startsWith("Checkpoint")).length;
+
+  return (
+    <main className={`mx-auto max-w-md px-5 pb-16 pt-4 ${lang === "ko" ? "break-keep" : ""}`}>
+      <header className="mb-6 flex items-center justify-between gap-2">
+        <Wordmark />
+        <div className="flex items-center gap-2">
+          <SolanaSeal>{cfg?.cluster ?? "…"}</SolanaSeal>
+          <LangToggle />
+        </div>
+      </header>
+      {cfgErr && <p role="alert" className="alert mb-4">{t.serverDown} {cfgErr}</p>}
+
+      {phase === "setup" && (
+        <section className="space-y-5">
+          <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-tight text-balance">{t.setupTitle[0]}<br />{t.setupTitle[1]}</h1>
+          <div>
+            <label htmlFor="plate" className="text-sm font-bold">
+              {t.plateLabel} <span className="font-normal text-[var(--muted)]">{t.plateSub}</span>
+            </label>
+            <input
+              id="plate"
+              value={plate}
+              onChange={(e) => setPlate(e.target.value)}
+              placeholder="부산 32바 1234"
+              name="plate"
+              autoComplete="off"
+              spellCheck={false}
+              translate="no"
+              className="field num mt-1.5 text-lg"
+            />
+            <PlatePhoto onPlate={setPlate} />
+          </div>
+          <div className="space-y-3">
+            <PlacePicker label={t.from} value={pickup} onPick={(p) => pickPlace("from", p)} allowHere />
+            <PlacePicker label={t.to} value={dest} onPick={(p) => pickPlace("to", p)} />
+          </div>
+          <div className="panel p-4">
+            <p className="text-sm text-[var(--muted)]">{t.fareTitle}</p>
+            <p className="num mt-1 text-3xl font-extrabold tracking-tight">{won(est.min)} – {won(est.max)}</p>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {t.fareNote((est.d / 1000).toFixed(1))}
+            </p>
+          </div>
+          <div>
+            <div role="group" aria-label={t.modeGroup} className="grid grid-cols-2 gap-1 rounded-[14px] bg-[var(--chip)] p-1 text-sm">
+              {(["demo", "live"] as const).map((m) => (
+                <button key={m} type="button" aria-pressed={mode === m} onClick={() => pickMode(m)}
+                  className={`btn min-h-11 rounded-[11px] font-bold ${mode === m ? "bg-[var(--card)] shadow-sm" : "text-[var(--muted)]"}`}>
+                  {m === "demo" ? t.demo : t.live}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {mode === "demo" ? t.demoNote : t.liveNote}
+            </p>
+          </div>
+          {err && <p role="alert" className="alert">{err}</p>}
+          <div>
+            <button disabled={!!busy || !cfg} onClick={start} className="btn btn-primary btn-lg w-full">
+              <Lock size={18} />
+              {busy || t.start}
+            </button>
+            <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">
+              {t.startNote}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {phase !== "setup" && (
+        <section className="space-y-4">
+          <RideMap track={track} dest={dest} />
+          {phase === "riding" && (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                <Stat label={t.distance} value={`${((live?.distanceM ?? 0) / 1000).toFixed(2)} km`} />
+                <Stat label={t.fairSoFar} value={live ? won(live.max) : won(est.min)} />
+                <Stat label={t.sealedStat} value={t.min(proofCount)} seal />
+              </div>
+              <button onClick={arrive} className="btn btn-dark btn-lg w-full">{t.arrived}</button>
+            </>
+          )}
+
+          {phase === "arrive" && (
+            <div className="reveal space-y-4">
+              <div>
+                <label htmlFor="charged" className="text-sm font-bold">
+                  {t.chargedLabel} <span className="font-normal text-[var(--muted)]">{t.chargedSub}</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xl font-bold text-[var(--muted)]">₩</span>
+                  <input id="charged" name="charged" autoComplete="off" inputMode="numeric" value={charged} onChange={(e) => setCharged(e.target.value)} placeholder="80000" className="field num pl-9 text-2xl font-bold" />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="memo" className="text-sm font-bold">{t.memoLabel} <span className="font-normal text-[var(--muted)]">{t.optional}</span></label>
+                <textarea id="memo" name="memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={t.memoPh} className="field mt-1.5 text-base" rows={2} />
+              </div>
+              {err && <p role="alert" className="alert">{err}</p>}
+              <button disabled={!!busy} onClick={finish} className="btn btn-primary btn-lg w-full">{busy || t.check}</button>
+            </div>
+          )}
+
+          {phase === "result" && verdict && fair && (
+            <div className="reveal space-y-3">
+              <VerdictCard verdict={verdict} charged={chargedNum} fair={fair} t={t} />
+              {verdict !== "fair" && !filed && (
+                <button disabled={!!busy} onClick={file} className="btn btn-danger btn-lg w-full">{busy || t.file}</button>
+              )}
+              {filed && (
+                <div className="reveal panel space-y-3 p-4">
+                  <SolanaSeal>{t.filedSeal}</SolanaSeal>
+                  <p className="text-sm leading-relaxed text-[var(--muted)]">{t.filedBody}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link href={`/report?ride=${rideAddr}`} className="btn btn-dark text-sm">{t.report}</Link>
+                    <button onClick={() => downloadJson(`fairride-${rideAddr.slice(0, 8)}.json`, buildPkg(chargedNum, fair.min, fair.max))} className="btn btn-ghost text-sm">{t.evidenceFile}</button>
+                  </div>
+                </div>
+              )}
+              {verdict === "fair" && !cosign && (
+                <button disabled={!!busy} onClick={driverSign} className="btn btn-dark btn-lg w-full">{busy || t.cosign}</button>
+              )}
+              {cosign && (
+                <p className="reveal rounded-2xl bg-[var(--ok-soft)] p-4 text-sm text-[var(--ok-fg)]">{t.cosigned(cosign.fairRides)}</p>
+              )}
+            </div>
+          )}
+
+          {err && phase !== "arrive" && <p role="alert" className="alert">{err}</p>}
+          <details className="panel text-sm">
+            <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-2xl px-4 font-bold">
+              <span className="inline-flex items-center gap-2"><span aria-hidden className="sol-gradient size-2.5 rounded-full" />{t.proofs} <span className="num font-normal text-[var(--muted)]">{sigs.length}</span></span>
+              <ChevronDown className="chev text-[var(--muted)]" />
+            </summary>
+            <ul className="divide-y divide-[var(--line)] px-4 pb-2">
+              {sigs.map((s, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 py-2">
+                  <span>{sigText(t, s.label)}</span>
+                  <a className="inline-flex min-h-8 items-center gap-1 font-mono text-xs text-[var(--accent-fg)] underline underline-offset-2" href={tx(s.sig)} target="_blank" rel="noreferrer" aria-label={`${sigText(t, s.label)} ${s.sig.slice(0, 10)} (${t.opensExplorer})`}>
+                    {s.sig.slice(0, 10)}…<External size={12} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
+    </main>
+  );
+}
+
+function Stat({ label, value, seal }: { label: string; value: string; seal?: boolean }) {
+  return (
+    <div className="panel p-3">
+      <p className="flex items-center gap-1 text-xs text-[var(--muted)]">
+        {seal && <span aria-hidden className="sol-gradient size-2 rounded-full" />}
+        {label}
+      </p>
+      <p className="num mt-0.5 font-bold">{value}</p>
+    </div>
+  );
+}
+
+// 정상 범위 띠 위에 청구 금액 위치를 찍어, 숫자를 읽지 않아도 얼마나 벗어났는지 보이게 한다.
+function FareBar({ charged, fair, tone, t }: { charged: number; fair: { min: number; max: number }; tone: string; t: Dict }) {
+  const top = Math.max(charged, fair.max) * 1.15;
+  const pct = (v: number) => `${Math.min(100, (v / top) * 100)}%`;
+  return (
+    <div aria-hidden className="mt-4">
+      <div className="relative h-2.5 rounded-full bg-white/25">
+        <div className="absolute inset-y-0 rounded-full bg-white/70" style={{ left: pct(fair.min), width: `calc(${pct(fair.max)} - ${pct(fair.min)})` }} />
+        <div className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white ${tone}`} style={{ left: pct(charged) }} />
+      </div>
+      <div className="relative mt-1.5 h-4 text-xs opacity-90">
+        <span className="absolute whitespace-nowrap" style={{ left: pct(fair.min) }}>{t.fairRange}</span>
+        {charged > fair.max * 1.4 && <span className="absolute -translate-x-full whitespace-nowrap" style={{ left: `calc(${pct(charged)} + 10px)` }}>{t.youPaid}</span>}
+      </div>
+    </div>
+  );
+}
+
+function VerdictCard({ verdict, charged, fair, t }: { verdict: Verdict; charged: number; fair: { min: number; max: number }; t: Dict }) {
+  const ratio = charged / fair.max;
+  const tone = verdict === "fair" ? "bg-[var(--ok)]" : verdict === "check" ? "bg-[var(--warn)]" : "bg-[var(--danger)]";
+  const title = verdict === "fair" ? t.vFair : verdict === "check" ? t.vCheck : t.vOver;
+  const Icon = verdict === "fair" ? Check : X;
+  return (
+    <div role="status" className={`rounded-2xl p-5 text-white ${tone}`}>
+      <p className="inline-flex items-center gap-1.5 text-sm font-bold"><Icon size={16} strokeWidth={3} />{title}</p>
+      <p className="num mt-1 text-4xl font-extrabold tracking-tight">{won(charged)}</p>
+      <p className="mt-2 text-sm leading-relaxed">
+        {t.rangeLine} <b className="num">{won(fair.min)} – {won(fair.max)}</b>
+        {verdict !== "fair" && <>. {t.timesOver(ratio.toFixed(1))}</>}
+      </p>
+      <FareBar charged={charged} fair={fair} tone={tone} t={t} />
+    </div>
+  );
+}

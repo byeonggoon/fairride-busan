@@ -1,0 +1,30 @@
+# secrets — never commit
+**/keys/
+**/.keys/
+**/.env*
+*.pem
+**/id.json
+**/*-keypair.json
+
+# build / deps
+**/node_modules/
+**/target/
+**/.next/
+**/.anchor/
+**/.vercel/
+**/test-ledger/
+**/*.tsbuildinfo
+**/next-env.d.ts
+.DS_Store
+
+# hackathon prep notes not part of the submission
+PREP.md
+TOP100.md
+ideas-all.csv
+ideas-raw.json
+CLAUDE.md
+.claude/
+.omc/
+research/*
+!research/fairride-*.md
+pitch/*.mp4
