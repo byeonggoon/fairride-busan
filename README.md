@@ -56,7 +56,7 @@ solana-test-validator --reset --bpf-program f9cyZ7MFRDGhS3cTag161Y8DJYV1YU4dQb8b
 
 # web
 cd web && npm install
-npx vitest run         # 41 fare / hash / plate / refund / proof unit tests
+npx vitest run         # 45 fare / hash / plate / refund / proof unit tests
 npm run dev -- -p 3809 # /ride, /verify, /city, /report, /refund, /qr
 ```
 

@@ -1,4 +1,4 @@
-// 정상 운행 스탬프 NFT 모델(미리보기). 우표처럼 가장자리가 뚫린 원형 도장 + 가운데 택시 로고.
+// 운행 스탬프 NFT 모델(미리보기). 우표처럼 가장자리가 뚫린 원형 도장 + 가운데 택시 로고.
 // 번호마다 부산 상징 4색을 돌려 쓴다. 차량번호·좌표는 그리지 않는다(메타데이터에도 넣지 않음).
 const COLORS = ["#004098", "#0086CD", "#601986", "#E4007F"];
 
@@ -15,7 +15,7 @@ export function StampNFT({ info, size = 160, logo = "/logo.png" }: { info: Stamp
   const bot = `bot-${info.no}`;
   const fit = info.route.length > 18 ? { textLength: 150, lengthAdjust: "spacingAndGlyphs" as const } : {};
   return (
-    <svg viewBox="0 0 240 240" width={size} height={size} role="img" aria-label={`Fair ride stamp No.${info.no}, ${info.route}, ${info.date}`} className="block shrink-0">
+    <svg viewBox="0 0 240 240" width={size} height={size} role="img" aria-label={`Ride stamp No.${info.no}, ${info.route}, ${info.date}`} className="block shrink-0">
       <defs>
         {/* 윗호(왼→오, 시계방향)와 아랫호(왼→오, 반시계방향): 둘 다 바로 읽힌다 */}
         <path id={top} d="M 34 120 A 86 86 0 0 1 206 120" />
@@ -27,7 +27,7 @@ export function StampNFT({ info, size = 160, logo = "/logo.png" }: { info: Stamp
       <circle cx="120" cy="120" r="102" fill="#FFFDF8" />
       <circle cx="120" cy="120" r="102" fill="none" stroke={c} strokeWidth="3" />
       <text fill={c} fontFamily="'JetBrains Mono', ui-monospace, monospace" fontSize="13" fontWeight="700" letterSpacing="2" textAnchor="middle">
-        <textPath href={`#${top}`} startOffset="50%">FAIRRIDE BUSAN · FAIR RIDE</textPath>
+        <textPath href={`#${top}`} startOffset="50%">FAIRRIDE BUSAN · RIDE STAMP</textPath>
       </text>
       <text fill={c} fontFamily="'JetBrains Mono', ui-monospace, monospace" fontSize="10" fontWeight="700" letterSpacing="3" textAnchor="middle">
         <textPath href={`#${bot}`} startOffset="50%">· SOLANA ·</textPath>

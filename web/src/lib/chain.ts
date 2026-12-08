@@ -5,6 +5,7 @@
 import { AnchorProvider, BN, Program, type Idl } from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import idl from "@/idl/fairride.json";
+import { countStamps, type StampRide } from "./proof";
 import type { Fairride } from "@/idl/fairride";
 
 export interface ChainConfig {
@@ -148,11 +149,16 @@ export async function fetchRide(ride: string): Promise<RideAccount | null> {
   return p.account.ride.fetchNullable(new PublicKey(ride));
 }
 
-/** 정상 운행 스탬프: 이 승객의 운행 중 기사가 공동 서명한 것의 수(Ride.rider는 판별자 8바이트 뒤). */
-export async function fetchStamps(rider: PublicKey): Promise<number> {
+/** 정상 운행 스탬프: 이 승객의 완료 운행을 체인에서 읽어 countStamps 규칙으로 센다(Ride.rider는 판별자 8바이트 뒤). */
+/** latest: 방금 닫은 운행. 공개 RPC의 계정 목록 조회는 몇 초 늦을 수 있어, 확정된 값으로 덮어쓴다. */
+export async function fetchStamps(rider: PublicKey, latest?: { ride: string } & StampRide): Promise<number> {
   const { program: p } = await program();
   const mine = await p.account.ride.all([{ memcmp: { offset: 8, bytes: rider.toBase58() } }]);
-  return mine.filter((r) => !r.account.driver.equals(PublicKey.default)).length;
+  const rides = new Map<string, StampRide>(
+    mine.map((r) => [r.publicKey.toBase58(), { status: Object.keys(r.account.status)[0], checkpoints: r.account.checkpoints, startTs: Number(r.account.startTs) }]),
+  );
+  if (latest) rides.set(latest.ride, { status: latest.status, checkpoints: latest.checkpoints, startTs: latest.startTs });
+  return countStamps([...rides.values()]);
 }
 
 export async function fetchDisputed() {

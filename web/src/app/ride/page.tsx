@@ -49,6 +49,7 @@ export default function RidePage() {
   const [receiptHash, setReceiptHash] = useState("");
   const [agree, setAgree] = useState(false);
   const [stamps, setStamps] = useState<number | null>(null);
+  const [stampsBefore, setStampsBefore] = useState<number | null>(null);
 
   // 주행 중 상태는 ref로 들고 간다(타이머·GPS 콜백에서 최신값 필요).
   const saltRef = useRef("");
@@ -128,6 +129,7 @@ export default function RidePage() {
     if (haversineM(pickup, dest) < 50) return setErr(t.errSame);
     setBusy(t.busyOpen);
     try {
+      fetchStamps(riderKey().publicKey).then(setStampsBefore).catch(() => setStampsBefore(null));
       const salt = newSalt();
       const t0 = Date.now();
       const s: RideStart = {
@@ -207,6 +209,12 @@ export default function RidePage() {
       const pkg = buildPkg(amount, f.min, f.max);
       saveRide({ pkg, verdict: v, sigs: [...sigs, { label: "Ride closed", sig: s }] });
       setPhase("result");
+      fetchStamps(riderKey().publicKey, {
+        ride: rideAddrRef.current,
+        status: "closed",
+        checkpoints: chunksRef.current.length,
+        startTs: Math.floor(Number(rideIdRef.current) / 1000),
+      }).then(setStamps).catch(() => setStamps(0));
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -255,7 +263,6 @@ export default function RidePage() {
       const r = await demoDriverCosign(rideAddrRef.current);
       addSig("Driver co-signed", r.sig);
       setCosign({ fairRides: r.fairRides });
-      fetchStamps(riderKey().publicKey).then(setStamps).catch(() => {});
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -410,13 +417,11 @@ export default function RidePage() {
               {cosign && (
                 <p className="reveal rounded-2xl bg-[var(--ok-soft)] p-4 text-sm text-[var(--ok-fg)]">{t.cosigned(cosign.fairRides)}</p>
               )}
-              {cosign && (
-                <StampCard n={stamps} t={t} info={{
-                  route: `${lang === "ko" ? pickup.ko : pickup.en} → ${lang === "ko" ? dest.ko : dest.en}`,
-                  date: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).replaceAll("-", "."),
-                  km: (live?.distanceM ?? 0) / 1000,
-                }} />
-              )}
+              <StampCard n={stamps} earned={stamps !== null && (stampsBefore === null || stamps > stampsBefore)} t={t} info={{
+                route: `${lang === "ko" ? pickup.ko : pickup.en} → ${lang === "ko" ? dest.ko : dest.en}`,
+                date: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).replaceAll("-", "."),
+                km: (live?.distanceM ?? 0) / 1000,
+              }} />
             </div>
           )}
 
@@ -474,7 +479,7 @@ function RefundHelp({ ride, t }: { ride: string; t: Dict }) {
 }
 
 // 정상 운행 스탬프: 기사가 공동 서명한 정상 운행 수를 체인에서 세어 보여 준다.
-function StampCard({ n, t, info }: { n: number | null; t: Dict; info: Omit<StampInfo, "no"> }) {
+function StampCard({ n, earned, t, info }: { n: number | null; earned: boolean; t: Dict; info: Omit<StampInfo, "no"> }) {
   const { filled } = stampProgress(n ?? 0);
   return (
     <div className="reveal panel space-y-3 p-4">
@@ -482,7 +487,7 @@ function StampCard({ n, t, info }: { n: number | null; t: Dict; info: Omit<Stamp
         <h2 className="font-bold">{t.stampTitle}</h2>
         <SolanaSeal>Solana</SolanaSeal>
       </div>
-      {n !== null && n > 0 && (
+      {n !== null && n > 0 && earned && (
         <figure className="flex items-center gap-4">
           <StampNFT info={{ no: n, ...info }} size={132} />
           <figcaption className="text-xs leading-relaxed text-[var(--muted)]">{t.stampNftNote}</figcaption>
@@ -495,7 +500,7 @@ function StampCard({ n, t, info }: { n: number | null; t: Dict; info: Omit<Stamp
           </span>
         ))}
       </div>
-      <p role="status" className="text-sm leading-relaxed text-[var(--muted)]">{n === null ? t.stampLoading : t.stampBody(n, STAMPS_PER_REWARD)}</p>
+      <p role="status" className="text-sm leading-relaxed text-[var(--muted)]">{n === null ? t.stampLoading : `${earned ? "" : t.stampNotEarned + " "}${t.stampBody(n, STAMPS_PER_REWARD)}`}</p>
     </div>
   );
 }
