@@ -148,6 +148,13 @@ export async function fetchRide(ride: string): Promise<RideAccount | null> {
   return p.account.ride.fetchNullable(new PublicKey(ride));
 }
 
+/** 정상 운행 스탬프: 이 승객의 운행 중 기사가 공동 서명한 것의 수(Ride.rider는 판별자 8바이트 뒤). */
+export async function fetchStamps(rider: PublicKey): Promise<number> {
+  const { program: p } = await program();
+  const mine = await p.account.ride.all([{ memcmp: { offset: 8, bytes: rider.toBase58() } }]);
+  return mine.filter((r) => !r.account.driver.equals(PublicKey.default)).length;
+}
+
 export async function fetchDisputed() {
   const { program: p } = await program();
   const all = await p.account.ride.all();

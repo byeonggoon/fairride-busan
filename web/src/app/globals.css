@@ -267,3 +267,8 @@ details[open] .chev {
     color: #000;
   }
 }
+
+/* 과다 청구 택시 지붕 경고등 빛줄기 깜빡임 (초당 1.2회, 동작 줄이기 설정이면 멈춤) */
+@keyframes taxi-alert { 0%, 100% { opacity: 1; } 50% { opacity: 0.15; } }
+.taxi-alert { animation: taxi-alert 0.85s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .taxi-alert { animation: none; } }

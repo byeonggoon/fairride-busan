@@ -76,6 +76,7 @@ export interface EvidencePackage {
   rider: string;
   rideId: string;
   memo?: string; // 승객 진술(사전 요구액, 현금 지불 등)
+  receiptHash?: string; // 미터기·영수증 사진 sha256(hex). 원본 사진은 폰에만 둔다
   mode?: "demo" | "live"; // demo: 녹화 경로를 빠르게 재생(GPS 시각은 녹화 기준)
 }
 

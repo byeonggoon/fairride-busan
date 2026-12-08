@@ -7,6 +7,7 @@ import { getRide, downloadJson, won, type SavedRide } from "@/lib/store";
 import { verifyPackage, type VerifyResult } from "@/lib/verify";
 import { explorerAddr, getConfig, type ChainConfig } from "@/lib/chain";
 import { BusanMark, SolanaSeal } from "@/components/Brand";
+import { proofGrade, PROOF_KO } from "@/lib/proof";
 
 export default function ReportPage() {
   return (
@@ -69,6 +70,7 @@ function Report() {
           <Tr k="하차 시각 (체인 고정)" v={res?.onchain ? fmt(res.onchain.endTs) : "-"} />
           <Tr k="목적지" v={p.start.dropoff.label} />
           <Tr k="청구 금액" v={won(p.charged)} />
+          <Tr k="금액 증빙" v={PROOF_KO[proofGrade(p.receiptHash, saved.paidVia)]} />
           <Tr k="정상 요금 범위 (실주행 재계산)" v={res ? `${won(res.recomputed.min)} – ${won(res.recomputed.max)}` : `${won(p.fairMin)} – ${won(p.fairMax)}`} />
           <Tr k="실주행 거리·시간" v={res ? `${(res.recomputed.distanceM / 1000).toFixed(2)}km · ${Math.round(res.recomputed.durationS / 60)}분` : "-"} />
           <Tr k="판정" v={res ? (res.recomputed.verdict === "overcharge" ? "과다 청구 의심 (정상 상한의 150% 초과)" : res.recomputed.verdict === "check" ? "확인 필요" : "정상") : "-"} />

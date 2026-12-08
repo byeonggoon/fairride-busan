@@ -9,11 +9,14 @@ import { placeById, demoTrack, type Place } from "@/lib/places";
 import PlacePicker from "@/components/PlacePicker";
 import { SolanaSeal, Wordmark } from "@/components/Brand";
 import { LangToggle, sigText, useLang, type Dict } from "@/lib/i18n";
-import { Check, ChevronDown, External, Lock, X } from "@/components/Icons";
-import { closeRide, checkpoint, demoDriverCosign, explorerTx, fileDispute, getConfig, openRide, riderKey, type ChainConfig } from "@/lib/chain";
+import { ChevronDown, External, Lock } from "@/components/Icons";
+import { closeRide, checkpoint, demoDriverCosign, explorerTx, fetchStamps, fileDispute, getConfig, openRide, riderKey, type ChainConfig } from "@/lib/chain";
+import { fileSha256, stampProgress, STAMPS_PER_REWARD } from "@/lib/proof";
 import { downloadJson, saveRide, setPaidVia, won } from "@/lib/store";
 import { PAY_METHODS, type PayMethod } from "@/lib/refund";
 import { parsePlates } from "@/lib/plate";
+import { VerdictCard } from "@/components/VerdictCard";
+import { StampNFT, type StampInfo } from "@/components/StampNFT";
 
 const PlatePhoto = dynamic(() => import("@/components/PlatePhoto"), { ssr: false });
 const RideMap = dynamic(() => import("@/components/RideMap"), { ssr: false });
@@ -43,6 +46,9 @@ export default function RidePage() {
   const [fair, setFair] = useState<{ min: number; max: number } | null>(null);
   const [cosign, setCosign] = useState<{ fairRides: number } | null>(null);
   const [filed, setFiled] = useState(false);
+  const [receiptHash, setReceiptHash] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [stamps, setStamps] = useState<number | null>(null);
 
   // 주행 중 상태는 ref로 들고 간다(타이머·GPS 콜백에서 최신값 필요).
   const saltRef = useRef("");
@@ -221,6 +227,7 @@ export default function RidePage() {
       rider: riderKey().publicKey.toBase58(),
       rideId: rideIdRef.current.toString(),
       memo: memo.trim() || undefined,
+      receiptHash: receiptHash || undefined,
       mode,
     };
   }
@@ -248,6 +255,7 @@ export default function RidePage() {
       const r = await demoDriverCosign(rideAddrRef.current);
       addSig("Driver co-signed", r.sig);
       setCosign({ fairRides: r.fairRides });
+      fetchStamps(riderKey().publicKey).then(setStamps).catch(() => {});
     } catch (e) {
       setErr(String(e));
     } finally {
@@ -349,8 +357,20 @@ export default function RidePage() {
                 </label>
                 <div className="relative mt-1.5">
                   <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xl font-bold text-[var(--muted)]">₩</span>
-                  <input id="charged" name="charged" autoComplete="off" inputMode="numeric" value={charged} onChange={(e) => setCharged(e.target.value)} placeholder="80000" className="field num pl-9 text-2xl font-bold" />
+                  <input id="charged" name="charged" autoComplete="off" inputMode="numeric" value={charged} onChange={(e) => setCharged(e.target.value)} placeholder="80000" aria-describedby="charged-note" className="field num pl-9 text-2xl font-bold" />
                 </div>
+                <p id="charged-note" className="mt-1.5 text-sm leading-relaxed text-[var(--muted)]">{t.chargedHonest} {t.stampHint}</p>
+              </div>
+              <div className="panel flex items-center justify-between gap-3 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold">{t.receiptLabel} <span className="font-normal text-[var(--muted)]">{t.optional}</span></p>
+                  <p role="status" className={`text-sm ${receiptHash ? "text-[var(--ok-fg)]" : "text-[var(--muted)]"}`}>{receiptHash ? t.receiptDone : t.receiptWhy}</p>
+                </div>
+                <label className="btn btn-ghost shrink-0 cursor-pointer text-sm">
+                  {t.receiptBtn}
+                  <input type="file" accept="image/*" capture="environment" className="sr-only"
+                    onChange={(e) => { const f = e.target.files?.[0]; if (f) fileSha256(f).then(setReceiptHash).catch((x) => setErr(String(x))); }} />
+                </label>
               </div>
               <div>
                 <label htmlFor="memo" className="text-sm font-bold">{t.memoLabel} <span className="font-normal text-[var(--muted)]">{t.optional}</span></label>
@@ -365,7 +385,13 @@ export default function RidePage() {
             <div className="reveal space-y-3">
               <VerdictCard verdict={verdict} charged={chargedNum} fair={fair} t={t} />
               {verdict !== "fair" && !filed && (
-                <button disabled={!!busy} onClick={file} className="btn btn-danger btn-lg w-full">{busy || t.file}</button>
+                <>
+                  <label className="flex cursor-pointer items-start gap-3 rounded-2xl bg-[var(--chip)] p-3 text-sm leading-relaxed">
+                    <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-1 size-4 shrink-0 accent-[var(--danger)]" />
+                    <span>{t.agree}</span>
+                  </label>
+                  <button disabled={!!busy || !agree} onClick={file} className="btn btn-danger btn-lg w-full">{busy || t.file}</button>
+                </>
               )}
               {filed && (
                 <div className="reveal panel space-y-3 p-4">
@@ -383,6 +409,13 @@ export default function RidePage() {
               )}
               {cosign && (
                 <p className="reveal rounded-2xl bg-[var(--ok-soft)] p-4 text-sm text-[var(--ok-fg)]">{t.cosigned(cosign.fairRides)}</p>
+              )}
+              {cosign && (
+                <StampCard n={stamps} t={t} info={{
+                  route: `${lang === "ko" ? pickup.ko : pickup.en} → ${lang === "ko" ? dest.ko : dest.en}`,
+                  date: new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }).replaceAll("-", "."),
+                  km: (live?.distanceM ?? 0) / 1000,
+                }} />
               )}
             </div>
           )}
@@ -440,6 +473,33 @@ function RefundHelp({ ride, t }: { ride: string; t: Dict }) {
   );
 }
 
+// 정상 운행 스탬프: 기사가 공동 서명한 정상 운행 수를 체인에서 세어 보여 준다.
+function StampCard({ n, t, info }: { n: number | null; t: Dict; info: Omit<StampInfo, "no"> }) {
+  const { filled } = stampProgress(n ?? 0);
+  return (
+    <div className="reveal panel space-y-3 p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-bold">{t.stampTitle}</h2>
+        <SolanaSeal>Solana</SolanaSeal>
+      </div>
+      {n !== null && n > 0 && (
+        <figure className="flex items-center gap-4">
+          <StampNFT info={{ no: n, ...info }} size={132} />
+          <figcaption className="text-xs leading-relaxed text-[var(--muted)]">{t.stampNftNote}</figcaption>
+        </figure>
+      )}
+      <div className="flex gap-2" aria-hidden>
+        {Array.from({ length: STAMPS_PER_REWARD }, (_, i) => (
+          <span key={i} className={`grid size-11 place-items-center rounded-full border-2 text-lg font-extrabold ${i < filled ? "border-transparent bg-[var(--ok-fg)] text-white" : "border-dashed border-[var(--line)] text-[var(--muted)]"}`}>
+            {i < filled ? "✓" : i + 1}
+          </span>
+        ))}
+      </div>
+      <p role="status" className="text-sm leading-relaxed text-[var(--muted)]">{n === null ? t.stampLoading : t.stampBody(n, STAMPS_PER_REWARD)}</p>
+    </div>
+  );
+}
+
 function Stat({ label, value, seal }: { label: string; value: string; seal?: boolean }) {
   return (
     <div className="panel p-3">
@@ -448,42 +508,6 @@ function Stat({ label, value, seal }: { label: string; value: string; seal?: boo
         {label}
       </p>
       <p className="num mt-0.5 font-bold">{value}</p>
-    </div>
-  );
-}
-
-// 정상 범위 띠 위에 청구 금액 위치를 찍어, 숫자를 읽지 않아도 얼마나 벗어났는지 보이게 한다.
-function FareBar({ charged, fair, tone, t }: { charged: number; fair: { min: number; max: number }; tone: string; t: Dict }) {
-  const top = Math.max(charged, fair.max) * 1.15;
-  const pct = (v: number) => `${Math.min(100, (v / top) * 100)}%`;
-  return (
-    <div aria-hidden className="mt-4">
-      <div className="relative h-2.5 rounded-full bg-white/25">
-        <div className="absolute inset-y-0 rounded-full bg-white/70" style={{ left: pct(fair.min), width: `calc(${pct(fair.max)} - ${pct(fair.min)})` }} />
-        <div className={`absolute top-1/2 size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white ${tone}`} style={{ left: pct(charged) }} />
-      </div>
-      <div className="relative mt-1.5 h-4 text-xs opacity-90">
-        <span className="absolute whitespace-nowrap" style={{ left: pct(fair.min) }}>{t.fairRange}</span>
-        {charged > fair.max * 1.4 && <span className="absolute -translate-x-full whitespace-nowrap" style={{ left: `calc(${pct(charged)} + 10px)` }}>{t.youPaid}</span>}
-      </div>
-    </div>
-  );
-}
-
-function VerdictCard({ verdict, charged, fair, t }: { verdict: Verdict; charged: number; fair: { min: number; max: number }; t: Dict }) {
-  const ratio = charged / fair.max;
-  const tone = verdict === "fair" ? "bg-[var(--ok)]" : verdict === "check" ? "bg-[var(--warn)]" : "bg-[var(--danger)]";
-  const title = verdict === "fair" ? t.vFair : verdict === "check" ? t.vCheck : t.vOver;
-  const Icon = verdict === "fair" ? Check : X;
-  return (
-    <div role="status" className={`rounded-2xl p-5 text-white ${tone}`}>
-      <p className="inline-flex items-center gap-1.5 text-sm font-bold"><Icon size={16} strokeWidth={3} />{title}</p>
-      <p className="num mt-1 text-4xl font-extrabold tracking-tight">{won(charged)}</p>
-      <p className="mt-2 text-sm leading-relaxed">
-        {t.rangeLine} <b className="num">{won(fair.min)} – {won(fair.max)}</b>
-        {verdict !== "fair" && <>. {t.timesOver(ratio.toFixed(1))}</>}
-      </p>
-      <FareBar charged={charged} fair={fair} tone={tone} t={t} />
     </div>
   );
 }
