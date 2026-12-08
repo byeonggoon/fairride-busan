@@ -11,7 +11,8 @@ import { SolanaSeal, Wordmark } from "@/components/Brand";
 import { LangToggle, sigText, useLang, type Dict } from "@/lib/i18n";
 import { Check, ChevronDown, External, Lock, X } from "@/components/Icons";
 import { closeRide, checkpoint, demoDriverCosign, explorerTx, fileDispute, getConfig, openRide, riderKey, type ChainConfig } from "@/lib/chain";
-import { downloadJson, saveRide, won } from "@/lib/store";
+import { downloadJson, saveRide, setPaidVia, won } from "@/lib/store";
+import { PAY_METHODS, type PayMethod } from "@/lib/refund";
 
 const PlatePhoto = dynamic(() => import("@/components/PlatePhoto"), { ssr: false });
 const RideMap = dynamic(() => import("@/components/RideMap"), { ssr: false });
@@ -363,6 +364,7 @@ export default function RidePage() {
                   </div>
                 </div>
               )}
+              {filed && <RefundHelp ride={rideAddr} t={t} />}
               {verdict === "fair" && !cosign && (
                 <button disabled={!!busy} onClick={driverSign} className="btn btn-dark btn-lg w-full">{busy || t.cosign}</button>
               )}
@@ -392,6 +394,36 @@ export default function RidePage() {
         </section>
       )}
     </main>
+  );
+}
+
+// 시청 신고는 처분용이라 환불이 따로 필요하다. 결제수단별로 환불을 요청할 곳을 알려 준다.
+function RefundHelp({ ride, t }: { ride: string; t: Dict }) {
+  const [paid, setPaid] = useState<PayMethod | null>(null);
+  function pick(m: PayMethod) {
+    setPaid(m);
+    setPaidVia(ride, m);
+  }
+  return (
+    <div className="reveal panel space-y-3 p-4">
+      <h2 className="font-bold">{t.refundTitle}</h2>
+      <p className="text-sm leading-relaxed text-[var(--muted)]">{t.refundIntro}</p>
+      <div role="radiogroup" aria-label={t.refundTitle} className="grid grid-cols-4 gap-1.5">
+        {PAY_METHODS.map((m) => (
+          <button key={m} role="radio" aria-checked={paid === m} onClick={() => pick(m)}
+            className={`btn min-h-11 rounded-[11px] px-1 text-sm font-bold ${paid === m ? "btn-dark" : "btn-ghost"}`}>
+            {t.payLabel[m]}
+          </button>
+        ))}
+      </div>
+      {paid && (
+        <div className="reveal space-y-3">
+          <p className="text-sm leading-relaxed">{t.payHow[paid]}</p>
+          <Link href={`/refund?ride=${ride}`} className="btn btn-primary w-full text-sm">{t.refundDoc}</Link>
+        </div>
+      )}
+      <p className="text-xs text-[var(--muted)]">{t.refundNote}</p>
+    </div>
   );
 }
 

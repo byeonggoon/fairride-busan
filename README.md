@@ -12,7 +12,8 @@ Busan Blockchain Hackathon 2026 · Track 02 Solana Venture
 1. **Lock** — 택시에 타면 차량번호(사진 인식 가능)와 목적지를 넣습니다. 부산시 요금 고시로 정상 요금 범위를 계산하고, 그 순간을 Solana에 고정합니다.
 2. **Ride** — GPS 원본은 폰에만 남고, 1분마다 구간 머클 루트(솔트 해시)만 체인에 이어 붙입니다.
 3. **Verdict** — 내릴 때 청구 금액을 넣으면 과다 청구 여부를 판정하고, 시청이 운행기록을 찾을 수 있는 한국어 신고서와 검증 QR을 만듭니다.
-4. **City** — 시청 담당자는 증거 파일을 다시 해시해 체인과 맞춰 보고, 권한 키로 판정을 기록합니다.
+4. **Refund help** — 시청 신고는 기사 처분용이라 환불이 따로 필요합니다. 결제수단(Uber·다른 앱·카드·현금)을 고르면 환불을 요청할 곳을 안내하고, 앱 고객센터나 카드사에 붙여 넣을 영문 환불 요청서(`/refund`)를 만듭니다. 환불을 보장하지는 않습니다.
+5. **City** — 시청 담당자는 증거 파일을 다시 해시해 체인과 맞춰 보고, 권한 키로 판정을 기록합니다.
 
 관광객은 가입·지갑·코인이 필요 없습니다. 키는 브라우저가 만들고 수수료는 서버(relayer)가 대납합니다. 운행 1건 비용은 약 0.001 SOL입니다.
 
@@ -55,8 +56,8 @@ solana-test-validator --reset --bpf-program f9cyZ7MFRDGhS3cTag161Y8DJYV1YU4dQb8b
 
 # web
 cd web && npm install
-npx vitest run         # 28 fare / hash unit tests
-npm run dev -- -p 3809 # /ride, /verify, /city, /report
+npx vitest run         # 33 fare / hash / refund unit tests
+npm run dev -- -p 3809 # /ride, /verify, /city, /report, /refund
 ```
 
 The web app needs a relayer keypair (pays fees) and a city-authority keypair (records verdicts). Generate your own with `solana-keygen new` — no keys are included in this repository. `web/.env.local`:

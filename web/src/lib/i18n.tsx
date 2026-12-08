@@ -2,6 +2,7 @@
 // 관광객 화면(홈·운행)용 한/영 전환. 담당자 화면(검증·시청·리포트)은 한국어 고정.
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Place } from "./places";
+import type { PayMethod } from "./refund";
 
 export type Lang = "en" | "ko";
 
@@ -92,6 +93,17 @@ const en = {
   filedBody: "Busan City can find the driver's own meter record with the time and plate you locked. Submit the Korean report to the Tourist Complaint Center (call 1330) or attach it to your complaint.",
   report: "Korean report",
   evidenceFile: "Evidence file",
+  refundTitle: "Get your money back",
+  refundIntro: "The city complaint can penalise the driver, but it does not refund you. A refund has to be asked from whoever took your payment. How did you pay?",
+  payLabel: { uber: "Uber", app: "Other app", card: "Card", cash: "Cash" } as Record<PayMethod, string>,
+  payHow: {
+    uber: "Open Uber, go to Help, choose this trip and report a fare problem. Uber asks for the meter amount you saw and proof: paste the English summary and attach the Korean report.",
+    app: "K.ride and Kakao T say fare disputes are between you and the driver, and they do not change fares themselves. Ask your card issuer to dispute the charge, and file the city complaint too.",
+    card: "Contact your card issuer and dispute the charge as an overcharge. Rules and time limits differ by issuer, so do it soon. Paste the English summary as your explanation.",
+    cash: "Cash can't be reversed through a card or an app. File the city complaint (call 1330) with the Korean report. Whether you get money back depends on the driver and the city.",
+  } as Record<PayMethod, string>,
+  refundNote: "FairRide does not handle money and cannot promise a refund.",
+  refundDoc: "English refund request",
   cosign: "Driver scans to co-sign (demo)",
   busyCosign: "Driver co-signing…",
   cosigned: (n: number) => `Fair ride recorded. This driver now has ${n} verified fair ride(s). No name or licence number is published.`,
@@ -191,6 +203,17 @@ const ko: Dict = {
   filedBody: "고정한 시각과 차량번호로 부산시가 기사의 미터 기록을 찾을 수 있습니다. 한국어 신고서를 관광불편신고센터(1330)에 내거나 신고에 첨부하세요.",
   report: "한국어 신고서",
   evidenceFile: "증거 파일",
+  refundTitle: "돈 돌려받기",
+  refundIntro: "시청 신고는 기사를 처분할 뿐, 환불 절차가 아닙니다. 환불은 결제를 받은 곳에 따로 요청해야 합니다. 어떻게 결제했나요?",
+  payLabel: { uber: "Uber", app: "다른 앱", card: "카드", cash: "현금" },
+  payHow: {
+    uber: "Uber 앱 도움말에서 이 여정을 고르고 요금 문제를 신고하세요. Uber는 하차 때 본 미터 금액과 증빙을 요구하니, 영문 요약을 붙여 넣고 한국어 신고서를 첨부하세요.",
+    app: "K.ride·카카오 T는 요금 분쟁은 기사와 직접 하라고 하며, 요금을 직접 조정하지 않습니다. 카드사에 결제 이의를 제기하고, 시청 신고도 함께 하세요.",
+    card: "카드사에 과다 청구로 결제 이의를 제기하세요. 규정과 기한은 카드사마다 다르니 빨리 하세요. 영문 요약을 설명으로 붙여 넣으면 됩니다.",
+    cash: "현금은 카드나 앱으로 되돌릴 수 없습니다. 한국어 신고서로 시청에 신고하세요(1330). 돈을 돌려받을지는 기사와 시청 처리에 달려 있습니다.",
+  },
+  refundNote: "페어라이드는 돈을 다루지 않아 환불을 약속할 수 없습니다.",
+  refundDoc: "영문 환불 요청서",
   cosign: "기사 QR 서명 (데모)",
   busyCosign: "기사 서명 중…",
   cosigned: (n: number) => `정상 운행으로 기록했습니다. 이 기사의 확인된 정상 운행은 ${n}건입니다. 이름이나 자격번호는 공개하지 않습니다.`,

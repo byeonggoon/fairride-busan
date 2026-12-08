@@ -1,12 +1,19 @@
 "use client";
 // 증거 패키지는 승객 기기에만 저장한다(위치정보 원본을 서버로 보내지 않음).
 import type { EvidencePackage } from "./evidence";
+import type { PayMethod } from "./refund";
 
 export interface SavedRide {
   pkg: EvidencePackage;
   verdict?: "fair" | "check" | "overcharge";
   sigs: { label: string; sig: string }[];
   disputed?: boolean;
+  paidVia?: PayMethod; // 증거 패키지 해시에 넣지 않는 부가 정보
+}
+
+export function setPaidVia(ride: string, paidVia: PayMethod) {
+  const r = getRide(ride);
+  if (r) saveRide({ ...r, paidVia });
 }
 
 const KEY = "fairride.rides";
