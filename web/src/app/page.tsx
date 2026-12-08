@@ -19,6 +19,7 @@ export default function Home() {
 
       <div className="mt-7 grid gap-3">
         <Link href="/ride" className="btn btn-primary btn-lg w-full">{t.ctaRide}</Link>
+        <p className={`-mt-1 text-center text-sm text-[var(--muted)] ${lang === "ko" ? "break-keep" : ""}`}>{t.qrHint}</p>
         <div className="grid grid-cols-2 gap-3">
           <Link href="/verify" className="btn btn-ghost h-auto flex-col gap-0 py-2.5 text-sm">
             {t.verify}<span className="text-xs font-normal text-[var(--muted)]">{t.verifySub}</span>
